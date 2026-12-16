@@ -1,5 +1,9 @@
 #!/bin/bash
 
+launchedFromSteam=false
+gameRunning=false
+bridgeRunning=false
+
 # define colors as variables so the magic numbers don't drive me insane
 Black=0
 DarkRed=1
@@ -24,7 +28,7 @@ currentDir=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # default config variables
 configFile=$currentDir/"config.txt"
-isDebug=false
+isDebug=true
 isAuto=false
 selectedTheme="random"
 aprilFools=$false
@@ -33,14 +37,21 @@ overrideOmoriPath=$null
 launchMethod="steam"
 
 # debug printer
-function DebugMsg {
+DebugMsg() {
     local message=$1
     if [ $isDebug = true ]; then
         tput setaf 14
-        echo "  [DBG]" "${message}"
+        echo "  [DBG]" $1
         tput sgr0
     fi
 }
+
+if [[ ! $1 = '' ]]
+then
+    DebugMsg 'steam launch'
+    launchedFromSteam=true
+fi
+
 
 # enables extended regex stuff
 #shopt -s extglob
@@ -49,7 +60,7 @@ function DebugMsg {
 #      C O N F I G   R E A D E R
 # ========================================================
 if [ -f $configFile ]; then 
-    DebugMsg "config exists"
+    DebugMsg 'config exists'
 
     while read line; do 
         #echo $line
@@ -147,6 +158,8 @@ declare -a currentThemeColors=(
     $DarkCyan
 )
 # TODO: implement themes, only the default works right now
+
+# ascii printer
 echo ''
 for i in {0..8}
 do
@@ -167,28 +180,76 @@ quoteToDisplay="Waiting for something to happen?"
 if [ -f $quotesFile ]
 then
     declare -a quotes
+
+    # i had to do some stupid regex stuff here to get it to use the entire line of the file and ignore blank lines
     IFS=$'\n'
     while read quoteLine
     do
         if [[  $quoteLine =~ (.*) ]]
         then
-            quotes+=(${BASH_REMATCH[1]})
+            quotes+=($quoteLine)
         fi
     done < $quotesFile
+
+    # length of quotes array (so more can be added to quotes.txt and also because hardcoding stuff is stupid)
     numQuotes=${#quotes[@]}
+
+    # $RANDOM is bash's built in way of getting a random number
     quote=$(($(bc <<< $RANDOM) % $numQuotes))
     quoteToDisplay=${quotes[quote]}
 fi
 
 tput setaf $DarkYellow
-echo $quoteToDisplay
+echo "   $quoteToDisplay"
+tput setaf $DarkGray
+echo '============================================================'
+echo ''
+tput sgr0
 
+bridgeRunning="$(ps axco command | grep "^RumbleBridge$")"
 
+# get whether this is running on macos or linux because the game executable is different lmao
+unameOut="$(uname -s)"
+case "${unameOut}" in
+    Linux*)     machine=Linux;;
+    Darwin*)    machine=Mac;;
+esac
 
+if [[ $machine =~ Mac ]]
+then
+    gameCommand="$(ps axco command | grep "^nwjs$")"
+    if [[ $gameCommand =~ nwjs ]]
+    then
+        gameRunning=true
+    fi
+elif [[ $unameOut =~ Linux ]]
+then
+    gameCommand="$(ps axco command | grep "OMORI")"
+    if [[ $gameCommand =~ OMORI.* ]]
+    then
+        gameRunning=true
+    fi
+fi
 
+if [[ $gameRunning = true ]]
+then
+    echo "game found"
+fi
 
+if [[ $bridgeRunning = true ]]; then DebugMsg "bridge found"; fi
 
+if [[ $launchedFromSteam = false ]]
+then
+    # set alias so the same command can be used to run the game with steam://rungameid
+    if [[ $machine =~ Mac ]]; then shopt -s expand_aliases; alias xdg-open=open; fi
 
+    if [[ $gameRunning = false ]]; then open 'steam://rungameid/1150690'; fi
+fi
+
+if [[ ! $bridgeRunning ]]
+then
+    open $bridgeExe
+fi
 
 
 ##echo "aaaa"
